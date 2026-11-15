@@ -6,8 +6,9 @@ function closeCurrent() {
   if (typeof currentClose === 'function') currentClose();
 }
 
-export function openModal({ title, body, actions = [], onMount, onClose } = {}) {
-  closeCurrent();
+export function openModal({ title, body, actions = [], onMount, onClose, stack = false } = {}) {
+  const parentClose = currentClose;
+  if (!stack) closeCurrent();
 
   const root = document.getElementById('modal-root');
   const layer = document.createElement('div');
@@ -37,7 +38,7 @@ export function openModal({ title, body, actions = [], onMount, onClose } = {}) 
       closed = true;
       document.removeEventListener('keydown', onKeydown);
       layer.remove();
-      if (currentClose === api.close) currentClose = null;
+      if (currentClose === api.close) currentClose = stack ? parentClose : null;
       if (typeof onClose === 'function') onClose();
     },
     setError(message) {
@@ -52,7 +53,10 @@ export function openModal({ title, body, actions = [], onMount, onClose } = {}) 
   };
 
   function onKeydown(event) {
-    if (event.key === 'Escape') api.close();
+    if (event.key !== 'Escape') return;
+    // 叠层确认时只关最上面的弹窗，避免连带关掉下面的编辑弹窗。
+    if (layer !== document.querySelector('.modal-layer:last-child')) return;
+    api.close();
   }
   document.addEventListener('keydown', onKeydown);
 
@@ -95,6 +99,7 @@ export function confirmDialog({
   confirmText = '确认',
   cancelText = '取消',
   danger = false,
+  stack = false,
 }) {
   return new Promise((resolve) => {
     let settled = false;
@@ -116,6 +121,7 @@ export function confirmDialog({
         },
       ],
       onClose: () => settle(false),
+      stack,
     });
   });
 }
@@ -161,6 +167,17 @@ export function promptDialog({
           },
         },
       ],
+      onMount: (api) => {
+        const input = api.body.querySelector('input[name="value"]');
+        const primary = api.el.querySelector('.modal__actions .btn--primary');
+        if (!input || !primary) return;
+        // 回车等同点确认（空值仍走同一套校验）；Esc 交给 openModal 统一处理。
+        input.addEventListener('keydown', (event) => {
+          if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+          event.preventDefault();
+          primary.click();
+        });
+      },
       onClose: () => settle(null),
     });
   });

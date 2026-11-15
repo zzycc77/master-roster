@@ -1,16 +1,15 @@
-// 外观主题：3 个精选预设 + 自选主色。
+// 外观主题：2 个精选预设 + 自选主色。
 // 只换主色三件套 --accent / --accent-strong / --accent-soft，
 // 中性色、性别色、危险色、打印色一律不动；主题不进名册备份，也不使用 rds: 前缀。
 
 export const THEME_KEY = 'rosterdesk:ui:theme:v1';
 
 export const PRESETS = {
-  indigo: { key: 'indigo', label: '靛蓝', accent: '#495c99', strong: '#3a4b85', soft: '#e6e9f2' },
-  rose: { key: 'rose', label: '绛紫', accent: '#914a70', strong: '#7d3a5e', soft: '#f1e7ec' },
+  indigo: { key: 'indigo', label: '靛蓝', accent: '#36577d', strong: '#2b4664', soft: '#e6ebf2' },
   teal: { key: 'teal', label: '黛青', accent: '#436276', strong: '#335062', soft: '#e7edf0' },
 };
 
-export const PRESET_KEYS = ['indigo', 'rose', 'teal'];
+export const PRESET_KEYS = ['indigo', 'teal'];
 export const DEFAULT_PREF = { preset: 'indigo', customHex: null };
 
 const WHITE = '#ffffff';
@@ -152,7 +151,7 @@ export function deriveAccent(input) {
     strongHsl = { ...accentHsl, l: Math.max(0.05, round3(accentHsl.l - 0.07)) };
   }
 
-  // soft 固定是同色相、高亮、低饱和的纸洗，浓度对齐 #e6e9f2。
+  // soft 固定是同色相、高亮、低饱和的纸洗，浓度对齐 #e6ebf2。
   const soft = hslToHex({ h: source.h, s: Math.min(0.3, Math.max(0.12, sat)), l: 0.925 });
 
   let strong = hslToHex(strongHsl);

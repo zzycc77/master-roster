@@ -1,6 +1,6 @@
 .app {
   min-height: 100vh;
-  padding-bottom: 48px;
+  padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
 }
 
 /* 顶栏 */
@@ -11,13 +11,14 @@
   gap: 16px;
   max-width: 1180px;
   margin: 0 auto;
-  padding: 18px 24px 8px;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 24px 8px;
 }
 
 .roster-switch {
   display: inline-flex;
   align-items: baseline;
   gap: 10px;
+  min-width: 0;
   min-height: 44px;
   padding: 4px 4px 4px 0;
   border: none;
@@ -32,9 +33,13 @@
 }
 
 .roster-switch__name {
+  min-width: 0;
+  overflow: hidden;
   color: var(--ink);
   font-size: 18px;
   font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .roster-switch__meta {
@@ -192,9 +197,9 @@
   right: 0;
   bottom: 0;
   z-index: 50;
-  width: min(480px, 100vw);
+  width: min(480px, 100%);
   overflow-y: auto;
-  padding: 20px;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) 20px;
   border-left: 1px solid var(--line);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -262,7 +267,7 @@
   gap: 16px;
 }
 
-/* 外观：三颗预设 + 自选。色块本身不是主按钮，选中用当前主色描边。 */
+/* 外观：两颗预设 + 自选。色块本身不是主按钮，选中用当前主色描边。 */
 .theme-row {
   display: flex;
   flex-wrap: wrap;
@@ -407,7 +412,20 @@
 
 @media (max-width: 760px) {
   .topbar {
-    padding: 14px 16px 6px;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 6px;
+  }
+
+  .roster-switch {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .roster-switch__label {
+    display: none;
+  }
+
+  .roster-switch__meta {
+    flex: none;
   }
 
   .main {
@@ -427,7 +445,7 @@
   }
 
   .drawer {
-    width: 100vw;
+    width: 100%;
     border-left: none;
   }
 
@@ -610,7 +628,7 @@
 /* 桌面三栏；窄屏按 §8.5：未完成 → 待确认 → 已完成 → 未识别 */
 .check-results {
   display: grid;
-  grid-template-columns: 1.6fr 1fr 1fr;
+  grid-template-columns: 1.2fr 1fr 1fr;
   grid-template-areas:
     "pending pending pending"
     "todo done unknown";
@@ -873,6 +891,12 @@
   font-size: 12px;
 }
 
+.check-history__actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
 .check-history__empty {
   font-size: 13px;
 }
@@ -1053,6 +1077,7 @@
 .seats-panel,
 .seats-result,
 .seats-print {
+  min-width: 0;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
@@ -1122,6 +1147,7 @@
 
 .layout-editor {
   display: grid;
+  grid-template-columns: 22px repeat(var(--layout-cols), minmax(24px, 1fr));
   gap: 3px;
   padding: 10px;
   border: 1px solid var(--line);
@@ -1337,6 +1363,17 @@
   align-items: center;
 }
 
+/* 讲台与座位网格共用横向滚动容器，列多时一起滑 */
+.seats-scroll {
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.seats-board {
+  width: fit-content;
+  min-width: 100%;
+}
+
 .seats-podium {
   margin: 10px 0 6px;
   padding: 6px;
@@ -1351,8 +1388,6 @@
 .seats-map {
   display: grid;
   gap: 4px;
-  overflow-x: auto;
-  padding-bottom: 2px;
 }
 
 .seat {
@@ -1412,6 +1447,7 @@
 .seat__name {
   font-size: 14px;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .seat__gender {
@@ -1549,7 +1585,6 @@
 
 .seats-preview__inner {
   width: max-content;
-  zoom: 0.5;
 }
 
 /* 纸面模板：屏幕预览与 #print-root 共用，尺寸只用 mm / pt */
@@ -1569,27 +1604,21 @@
 }
 
 .sheet--cards {
+  --card-cols: 2;
+  --card-rows: 4;
+  --card-w: 90mm;
+  --card-h: 55mm;
+  --card-gap: 1.5mm;
   position: relative;
   display: grid;
-  grid-template-columns: repeat(2, 90mm);
-  grid-template-rows: repeat(4, 55mm);
+  grid-template-columns: repeat(var(--card-cols), var(--card-w));
+  grid-template-rows: repeat(var(--card-rows), var(--card-h));
+  gap: var(--card-gap);
   justify-content: center;
   align-content: start;
   padding-top: 2mm;
   width: 186mm;
   height: 270mm;
-}
-
-/* 8 卡位外沿裁切虚线：0.5pt 与体系一致，放在卡外，和卡内中缝折线区分。 */
-.cards-cut {
-  position: absolute;
-  top: 0.5mm;
-  right: 1.5mm;
-  bottom: 46.5mm;
-  left: 1.5mm;
-  border: 0.5pt dashed #000;
-  background: none;
-  pointer-events: none;
 }
 
 .seats-preview__inner .sheet + .sheet {
@@ -1674,8 +1703,12 @@
 }
 
 .print-seat__name {
+  min-width: 0;
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+  text-align: center;
+  white-space: normal;
 }
 
 .print-seat__gender {
@@ -1706,28 +1739,28 @@
   background: repeating-linear-gradient(45deg, #e8e8e8 0 2px, #fff 2px 5px);
 }
 
-/* 桌签：90 × 55mm，上下同名，180° 翻转，中缝虚线 */
+/* 桌签：90 × 55mm，上下同名，180° 翻转，中缝折线 */
 .card {
   position: relative;
   overflow: hidden;
-  border: 0.5pt solid #000;
   background-color: #fff;
+}
+
+/* 每张卡各自的裁切虚线：2mm 长划，和卡内中缝的短虚线区分。
+   相邻卡之间留 --card-gap，两卡各画各的线，不共用一条边框。 */
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   background-image:
-    linear-gradient(#000, #000), linear-gradient(#000, #000),
-    linear-gradient(#000, #000), linear-gradient(#000, #000),
-    linear-gradient(#000, #000), linear-gradient(#000, #000),
-    linear-gradient(#000, #000), linear-gradient(#000, #000);
+    repeating-linear-gradient(90deg, #000 0 2mm, transparent 2mm 3.5mm),
+    repeating-linear-gradient(90deg, #000 0 2mm, transparent 2mm 3.5mm),
+    repeating-linear-gradient(0deg, #000 0 2mm, transparent 2mm 3.5mm),
+    repeating-linear-gradient(0deg, #000 0 2mm, transparent 2mm 3.5mm);
   background-repeat: no-repeat;
-  background-size:
-    3mm 0.5pt, 0.5pt 3mm,
-    3mm 0.5pt, 0.5pt 3mm,
-    3mm 0.5pt, 0.5pt 3mm,
-    3mm 0.5pt, 0.5pt 3mm;
-  background-position:
-    left top, left top,
-    right top, right top,
-    left bottom, left bottom,
-    right bottom, right bottom;
+  background-size: 100% 0.5pt, 100% 0.5pt, 0.5pt 100%, 0.5pt 100%;
+  background-position: left top, left bottom, left top, right top;
 }
 
 .card::after {
@@ -1800,17 +1833,13 @@
 
 @media (max-width: 1000px) {
   .seats-setup {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 760px) {
   .locked-list {
     grid-template-columns: 1fr;
-  }
-
-  .seats-preview__inner {
-    zoom: 0.4;
   }
 }
 
@@ -2235,6 +2264,45 @@
 
   .draw-group {
     padding: 12px;
+  }
+}
+
+/* 窄屏触控：可输入控件至少 16px，主控件至少 44px 高 */
+@media (max-width: 760px) {
+  .input,
+  .check-textarea,
+  .seats-field .input,
+  .draw-field__input,
+  .pair-builder .input {
+    font-size: 16px;
+  }
+
+  .check-mode,
+  .draw-mode,
+  .draw-seg__btn,
+  .draw-tag,
+  .seats-toggle__btn,
+  .seats-field .input {
+    min-height: 44px;
+  }
+
+  .layout-editor {
+    grid-template-columns: 22px repeat(var(--layout-cols), minmax(40px, 1fr));
+  }
+
+  .layout-cell,
+  .layout-col {
+    min-height: 40px;
+  }
+
+  .seat,
+  .seat--aisle {
+    min-height: 40px;
+  }
+
+  .locked-item,
+  .draw-check {
+    min-height: 44px;
   }
 }
 

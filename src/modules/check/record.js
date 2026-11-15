@@ -89,9 +89,9 @@ export function memberCheckHistory(records, memberId) {
   let lastMissingDate = '';
   let lastMissingAt = -Infinity;
   for (const record of records || []) {
-    const snapshot = Array.isArray(record?.rosterMemberIds) ? record.rosterMemberIds : null;
-    // 旧记录没有成员快照时按参与处理，至少不把历史藏起来。
-    if (snapshot && !snapshot.includes(memberId)) continue;
+    // 没有参与者快照的旧记录无法判断谁在名单里，宁可跳过，也不能把中途转入的人算成缺交。
+    const snapshot = Array.isArray(record?.rosterMemberIds) ? record.rosterMemberIds : [];
+    if (!snapshot.includes(memberId)) continue;
     participated += 1;
     const entries = record.entries || record.completed || [];
     if (entries.some((entry) => entry.memberId === memberId)) continue;

@@ -1,5 +1,8 @@
 .DS_Store
 node_modules/
 
+# 界面验收每次运行生成的 PDF 与失败截图
+.verify-output/
+
 # 给 Trae 的执行计划是过程文件，只在本机保留，不入库
 *-修改计划.md

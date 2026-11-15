@@ -23,9 +23,9 @@ function memberRow(member, readOnly) {
   return `
     <tr>
       <td class="cell-name">${escapeHtml(member.name)}</td>
-      <td class="cell-num">${escapeHtml(member.studentId || '—')}</td>
+      <td class="cell-num${member.studentId ? '' : ' cell-num--empty'}">${escapeHtml(member.studentId || '—')}</td>
       <td class="cell-gender"><span class="gender g-${key}">${GENDER_SYMBOL[key]} ${GENDER_LABEL[key]}</span></td>
-      <td class="cell-tags">${tags.length
+      <td class="cell-tags${tags.length ? '' : ' cell-tags--empty'}">${tags.length
         ? tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join('')
         : '<span class="muted">—</span>'}</td>
       <td class="cell-actions">
@@ -274,6 +274,7 @@ export function openMemberEditor(store, rosterId, memberId = null) {
               title: '存在同名成员',
               message: `「${name}」与名册中已有成员同名。同名可以并存，仍要保存吗？`,
               confirmText: '继续保存',
+              stack: true,
             });
             if (!ok) return false;
           }

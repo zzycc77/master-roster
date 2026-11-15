@@ -183,7 +183,6 @@ function renderCardPage(model, page, index) {
   }).join('');
   return `
     <div class="sheet sheet--cards${model.theme === 'mono' ? ' is-mono' : ''}" data-page="${index + 1}">
-      <span class="cards-cut" aria-hidden="true"></span>
       ${slots}
     </div>
   `;

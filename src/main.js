@@ -20,6 +20,7 @@ import {
   renderCheckPage,
 } from './modules/check/view.js';
 import {
+  fitSeatsPreview,
   handleSeatsAction,
   handleSeatsChange,
   handleSeatsPointerCancel,
@@ -441,6 +442,7 @@ function render() {
         : ''}
     </div>
   `;
+  fitSeatsPreview();
 }
 
 const READ_ONLY_ACTIONS = new Set([
@@ -659,6 +661,8 @@ window.addEventListener('storage', (event) => {
     toast('另一个窗口已更新数据，当前页转为只读', { danger: true });
   }
 });
+
+window.addEventListener('resize', () => fitSeatsPreview());
 
 window.addEventListener('pagehide', () => store.flush());
 document.addEventListener('visibilitychange', () => {

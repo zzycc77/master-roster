@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import {
   DEFAULT_PREF,
+  PRESET_KEYS,
   PRESETS,
   THEME_KEY,
   applyTheme,
@@ -45,40 +46,44 @@ function memoryStorage() {
   };
 }
 
-test('主题：三套预设色值与默认预设', () => {
+test('主题：两套预设色值与默认预设', () => {
   assert.deepEqual(
     {
       indigo: [PRESETS.indigo.accent, PRESETS.indigo.strong, PRESETS.indigo.soft],
-      rose: [PRESETS.rose.accent, PRESETS.rose.strong, PRESETS.rose.soft],
       teal: [PRESETS.teal.accent, PRESETS.teal.strong, PRESETS.teal.soft],
     },
     {
-      indigo: ['#495c99', '#3a4b85', '#e6e9f2'],
-      rose: ['#914a70', '#7d3a5e', '#f1e7ec'],
+      indigo: ['#36577d', '#2b4664', '#e6ebf2'],
       teal: ['#436276', '#335062', '#e7edf0'],
     },
   );
+  assert.equal(PRESET_KEYS.includes('rose'), false, '绛紫预设应已移除');
   assert.equal(DEFAULT_PREF.preset, 'indigo');
-  assert.equal(resolveTheme(null).accent, '#495c99');
+  assert.equal(resolveTheme(null).accent, '#36577d');
   assert.equal(resolveTheme({ preset: 'teal' }).accent, '#436276');
+
+  // 默认蓝保持偏蓝（色相 200–220），且对白对比度不低于原来的 #495c99。
+  const hue = hexToHsl(PRESETS.indigo.accent).h;
+  assert.ok(hue >= 200 && hue <= 220, `hue ${hue}`);
+  assert.ok(contrastRatio(PRESETS.indigo.accent, WHITE) >= contrastRatio('#495c99', WHITE));
 });
 
-test('主题：:root 默认主色已换成靛蓝，不再是旧绿', () => {
+test('主题：:root 默认主色已换成偏蓝的靛蓝，不再是旧绿', () => {
   const css = readFileSync(new URL('../styles/base.css', import.meta.url), 'utf8');
   const root = css.slice(0, css.indexOf('}'));
-  assert.match(root, /--accent:\s*#495c99;/);
-  assert.match(root, /--accent-strong:\s*#3a4b85;/);
-  assert.match(root, /--accent-soft:\s*#e6e9f2;/);
+  assert.match(root, /--accent:\s*#36577d;/);
+  assert.match(root, /--accent-strong:\s*#2b4664;/);
+  assert.match(root, /--accent-soft:\s*#e6ebf2;/);
   assert.equal(css.includes('#1f6b5b'), false);
 });
 
-test('主题：deriveAccent(#495c99) 不加深，仍是靛蓝', () => {
-  const derived = deriveAccent('#495c99');
+test('主题：deriveAccent(#36577d) 不加深，仍是偏蓝的靛蓝', () => {
+  const derived = deriveAccent('#36577d');
   assert.equal(derived.adjusted, false);
-  assert.ok(nearHex(derived.accent, '#495c99'), derived.accent);
+  assert.ok(nearHex(derived.accent, '#36577d'), derived.accent);
   assert.ok(contrastRatio(derived.accent, WHITE) >= 4.5);
   assert.ok(contrastRatio(derived.strong, WHITE) >= 4.5);
-  assert.ok(nearHex(derived.soft, '#e6e9f2'), derived.soft);
+  assert.ok(nearHex(derived.soft, '#e6ebf2'), derived.soft);
 });
 
 test('主题：过浅色自动加深，对白纸和纸面都 ≥4.5', () => {
@@ -117,8 +122,8 @@ test('主题：读写用独立键，坏值回落靛蓝，备份里没有主题�
   const storage = memoryStorage();
   assert.deepEqual(readThemePref(storage), { preset: 'indigo', customHex: null });
 
-  assert.equal(saveThemePref({ preset: 'rose' }, storage), true);
-  assert.deepEqual(readThemePref(storage), { preset: 'rose', customHex: null });
+  assert.equal(saveThemePref({ preset: 'teal' }, storage), true);
+  assert.deepEqual(readThemePref(storage), { preset: 'teal', customHex: null });
 
   assert.equal(saveThemePref({ preset: 'custom', customHex: '#F8E71C' }, storage), true);
   assert.deepEqual(readThemePref(storage), { preset: 'custom', customHex: '#f8e71c' });

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node serve.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "verify:ui": "node tools/browser-verify/run.mjs"
   }
 }

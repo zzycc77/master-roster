@@ -343,25 +343,47 @@ test('桌签固定 8 卡位分页：45 人 6 页，末页 3 个空位', () => {
   assert.equal((html.match(/class="blank"/g) || []).length, 3);
 });
 
-test('桌签外沿裁切虚线：每页一条 0.5pt 虚线，A4 仍单页且无底色', () => {
+test('桌签：每张卡各自裁切虚线，位置随卡位尺寸推算，A4 仍单页', () => {
   const roster = makeRoster(8);
   const grid = buildGrid(2, 4);
   const assignment = solve({ grid, memberIds: roster.members.map((m) => m.id) });
   const model = toPrintModel('cards', 'color', assignment, roster, grid, { date: '2026-11-15' });
   assert.equal(model.pages.length, 1);
   const html = renderPrintHtml(model);
-  assert.equal((html.match(/class="cards-cut"/g) || []).length, 1);
+  assert.equal((html.match(/class="cards-cut"/g) || []).length, 0, '不再用整页共用外框');
+  assert.equal((html.match(/class="card"/g) || []).length, 8);
 
   const css = readFileSync(new URL('../styles/layout.css', import.meta.url), 'utf8');
-  const cut = css.match(/\.cards-cut\s*\{[^}]*\}/);
-  assert.ok(cut, '缺少 .cards-cut 规则');
-  assert.match(cut[0], /border:\s*0\.5pt dashed #000/);
-  assert.match(cut[0], /background:\s*none/);
+  assert.equal(css.includes('46.5mm'), false, '裁切位置不再写死');
 
-  // 卡面 270mm 高，小于 A4 纵向可打印高度 273mm，不会被挤到第二页。
+  const cut = css.match(/\.card::before\s*\{[^}]*\}/);
+  assert.ok(cut, '缺少 .card::before 裁切规则');
+  assert.match(cut[0], /repeating-linear-gradient/);
+  assert.match(cut[0], /0\.5pt/);
+
+  const card = css.match(/\.card\s*\{[^}]*\}/);
+  assert.ok(card, '缺少 .card 规则');
+  assert.equal(/border:\s*0\.5pt solid/.test(card[0]), false, '卡间不再共用实线边框');
+
   const cardSheet = css.match(/\.sheet--cards\s*\{[^}]*\}/);
   assert.ok(cardSheet, '缺少 .sheet--cards 规则');
-  assert.match(cardSheet[0], /height:\s*270mm/);
+  for (const rule of [
+    /--card-cols:\s*2/,
+    /--card-rows:\s*4/,
+    /--card-w:\s*90mm/,
+    /--card-h:\s*55mm/,
+    /gap:\s*var\(--card-gap\)/,
+    /height:\s*270mm/,
+  ]) {
+    assert.match(cardSheet[0], rule);
+  }
+
+  // 中缝仍是短虚线，裁切是 2mm 长划，两种线可区分。
+  const fold = css.match(/\.card::after\s*\{[^}]*\}/);
+  assert.ok(fold, '缺少 .card::after 中缝规则');
+  assert.match(fold[0], /border-top:\s*0\.5pt dashed #000/);
+
+  // 卡面 270mm 高，小于 A4 纵向可打印高度 273mm，不会被挤到第二页。
   assert.ok(270 <= 273);
 });
 

@@ -215,7 +215,7 @@ function renderLayoutEditor(ui) {
   }
 
   return `
-    <div class="layout-editor" style="grid-template-columns:22px repeat(${draft.cols}, minmax(24px, 1fr))">
+    <div class="layout-editor" style="--layout-cols:${draft.cols}">
       ${head}
       ${rows.join('')}
     </div>
@@ -390,7 +390,7 @@ function renderNotice(ui) {
 
 function seatColumnTemplate(grid) {
   return Array.from({ length: grid.cols }, (_, c) => (
-    grid.cells.some((row) => row[c] === 'aisle') ? '14px' : 'minmax(64px, 1fr)'
+    grid.cells.some((row) => row[c] === 'aisle') ? '14px' : 'minmax(40px, 1fr)'
   )).join(' ');
 }
 
@@ -428,9 +428,31 @@ function renderSeatMap(ctx, roster, grid, assignment) {
     }
   }
   return `
-    <div class="seats-podium">讲 台</div>
-    <div class="seats-map" style="grid-template-columns:${seatColumnTemplate(grid)}">${cells.join('')}</div>
+    <div class="seats-scroll">
+      <div class="seats-board">
+        <div class="seats-podium">讲 台</div>
+        <div class="seats-map" style="grid-template-columns:${seatColumnTemplate(grid)}">${cells.join('')}</div>
+      </div>
+    </div>
   `;
+}
+
+// 屏幕打印预览按容器宽度等比缩放；纸面 mm 与 @media print 不动。
+export function fitSeatsPreview() {
+  if (typeof document === 'undefined') return;
+  const box = document.querySelector('.seats-preview');
+  const inner = box?.querySelector('.seats-preview__inner');
+  const sheet = inner?.querySelector('.sheet');
+  if (!box || !inner || !sheet) return;
+  inner.style.zoom = '1';
+  const natural = sheet.getBoundingClientRect().width;
+  const style = window.getComputedStyle(box);
+  const available = box.clientWidth
+    - parseFloat(style.paddingLeft || '0')
+    - parseFloat(style.paddingRight || '0');
+  if (!natural || available <= 0) return;
+  const scale = Math.floor(Math.min(1, available / natural) * 1000) / 1000;
+  inner.style.zoom = String(scale);
 }
 
 function renderResult(ctx, roster, state, layout, assignment) {
@@ -770,7 +792,18 @@ function swapSeats(ctx, from, to) {
   seats[keyFrom] = toId;
   seats[keyTo] = fromId;
   const next = { ...assignment, seats };
-  ctx.store.commit((draft) => replaceAssignment(draft, next));
+  const written = ctx.store.commitAndFlush((draft) => replaceAssignment(draft, next));
+  if (!written.ok) {
+    // 写盘失败：撤销栈与内存都退回换座前，界面与磁盘保持一致。
+    ctx.ui.seats.undo.pop();
+    // 普通失败时 store 已按 lastGoodRaw 回滚；只剩只读分支仍留在内存，需要手动退回。
+    if (written.reason === 'readonly') replaceAssignment(ctx.store.getState(), assignment);
+    ctx.ui.seats.selected = null;
+    ctx.ui.seats.notice = { message: '刚才那次换座未保存，已回到保存前的座位', undo: false };
+    renderNow(ctx);
+    toast('刚才那次换座未保存，已回到保存前的座位', { danger: true });
+    return;
+  }
 
   const after = validateAssignment(next, grid);
   const fresh = after.violations.filter(([a, b]) => !beforeKeys.has(`${a}|${b}`));
@@ -811,7 +844,18 @@ function rotateSeats(ctx, dir) {
   const beforeKeys = new Set(before.violations.map(([a, b]) => `${a}|${b}`));
   const next = rotateColumns(assignment, grid, dir);
   pushUndo(ctx.ui, assignment);
-  ctx.store.commit((draft) => replaceAssignment(draft, next));
+  const written = ctx.store.commitAndFlush((draft) => replaceAssignment(draft, next));
+  if (!written.ok) {
+    // 写盘失败：撤销栈与内存都退回轮换前，界面与磁盘保持一致。
+    ctx.ui.seats.undo.pop();
+    // 普通失败时 store 已按 lastGoodRaw 回滚；只剩只读分支仍留在内存，需要手动退回。
+    if (written.reason === 'readonly') replaceAssignment(ctx.store.getState(), assignment);
+    ctx.ui.seats.selected = null;
+    ctx.ui.seats.notice = { message: '刚才那次轮换未保存，已回到保存前的座位', undo: false };
+    renderNow(ctx);
+    toast('刚才那次轮换未保存，已回到保存前的座位', { danger: true });
+    return;
+  }
 
   const after = validateAssignment(next, grid);
   const fresh = after.violations.filter(([a, b]) => !beforeKeys.has(`${a}|${b}`));

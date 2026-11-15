@@ -140,6 +140,15 @@ test('屏幕座位表下方有独立性别图例，不与布局图例混排', ()
   assert.equal(source.includes('seats-legend seats-gender-legend'), false);
 });
 
+test('打印座位格四字姓名换行完整显示，不靠缩字号也不被裁切', () => {
+  const css = read('styles/layout.css');
+  const block = css.match(/\.print-seat__name\s*\{([^}]*)\}/);
+  assert.ok(block, '存在 .print-seat__name 规则');
+  assert.match(block[1], /white-space:\s*normal/);
+  assert.equal(block[1].includes('nowrap'), false);
+  assert.match(block[1], /overflow-wrap:\s*anywhere/);
+});
+
 test('8 行座位表给性别图例留出至少 4mm，A4 仍单页', () => {
   for (const orientation of ['portrait', 'landscape']) {
     const metrics = printMetrics({ rows: 8, cols: 6, orientation });

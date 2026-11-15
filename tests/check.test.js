@@ -346,13 +346,37 @@ test('§2.1 按人汇总：参与次数、缺交次数、最近一次缺交取�
   });
 });
 
-test('§2.1 按人汇总：无记录与旧记录无快照都可读', () => {
+test('§2.1 按人汇总：无记录与旧记录无快照都不伪造参与或缺失', () => {
   assert.deepEqual(memberCheckHistory([], 'a'), { participated: 0, missing: 0, lastMissingDate: '' });
   assert.deepEqual(memberCheckHistory(null, 'a'), { participated: 0, missing: 0, lastMissingDate: '' });
   assert.deepEqual(memberCheckHistory([{ date: '2026-01-01', createdAt: 50, entries: [] }], 'a'), {
+    participated: 0,
+    missing: 0,
+    lastMissingDate: '',
+  });
+});
+
+test('§2.1 按人汇总：旧记录不把中途转入的成员算成缺交', () => {
+  const records = [
+    { id: 'old', date: '2026-02-01', createdAt: 100, entries: [] },
+    { id: 'r1', date: '2026-09-01', createdAt: 200, rosterMemberIds: ['old'], entries: [] },
+    {
+      id: 'r2',
+      date: '2026-09-08',
+      createdAt: 300,
+      rosterMemberIds: ['old', 'transfer'],
+      entries: [{ memberId: 'transfer' }],
+    },
+  ];
+  assert.deepEqual(memberCheckHistory(records, 'transfer'), {
     participated: 1,
-    missing: 1,
-    lastMissingDate: '2026-01-01',
+    missing: 0,
+    lastMissingDate: '',
+  });
+  assert.deepEqual(memberCheckHistory(records, 'old'), {
+    participated: 2,
+    missing: 2,
+    lastMissingDate: '2026-09-08',
   });
 });
 

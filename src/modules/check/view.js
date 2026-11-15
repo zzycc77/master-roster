@@ -15,7 +15,7 @@ import {
 } from './record.js';
 import { aliasList } from '../../schema.js';
 import { escapeHtml } from '../../ui/html.js';
-import { openModal } from '../../ui/confirm.js';
+import { confirmDialog, openModal } from '../../ui/confirm.js';
 import { toast } from '../../ui/toast.js';
 import { DEMO_CHECK_TEXT } from '../../../demo/sample-roster.js';
 import { healEmptyDemoRoster, demoHealFailureText, ensureDemoRosterForCheck } from '../roster/demo.js';
@@ -82,7 +82,7 @@ function renderHeader(roster, checks, readOnly) {
       </div>
       <div class="page__actions">
         <button class="btn btn--ghost" type="button" data-action="goto-roster">返回名册</button>
-        <button class="btn" type="button" data-action="load-demo-check"${readOnly ? ' disabled' : ''}>载入演示接龙</button>
+        <button class="btn" type="button" data-action="load-demo-check"${readOnly ? ' disabled' : ''}>载入演示接龙（样例）</button>
       </div>
     </header>
   `;
@@ -107,7 +107,7 @@ function renderTextInput(ui, hasDraft, readOnly) {
           <div class="page__actions">
             <button class="btn btn--sm" type="button" data-action="check-expand">展开</button>
             <button class="btn btn--sm" type="button" data-action="run-check"${readOnly ? ' disabled' : ''}>重新核对</button>
-            <button class="btn btn--sm btn--ghost" type="button" data-action="clear-check-text">清空</button>
+            <button class="btn btn--sm btn--ghost" type="button" data-action="clear-check-text"${readOnly ? ' disabled' : ''}>清空</button>
           </div>
         </div>
       </section>
@@ -123,7 +123,7 @@ function renderTextInput(ui, hasDraft, readOnly) {
       <div class="check-input__foot">
         <div class="page__actions">
           ${hasDraft ? '<button class="btn btn--sm" type="button" data-action="check-expand">收起</button>' : ''}
-          <button class="btn btn--ghost" type="button" data-action="clear-check-text">清空</button>
+          <button class="btn btn--ghost" type="button" data-action="clear-check-text"${readOnly ? ' disabled' : ''}>清空</button>
           <button class="btn${hasDraft ? '' : ' btn--primary'}" type="button" data-action="run-check"${readOnly ? ' disabled' : ''}>${hasDraft ? '重新核对' : '核对'}</button>
         </div>
       </div>
@@ -143,7 +143,7 @@ function renderFileInput(ui, hasDraft, readOnly) {
           <span class="check-input__summary">已比对 ${lastCount} 个文件名</span>
           <div class="page__actions">
             <button class="btn btn--sm" type="button" data-action="check-expand">展开</button>
-            <button class="btn btn--sm btn--ghost" type="button" data-action="clear-check-text">清空</button>
+            <button class="btn btn--sm btn--ghost" type="button" data-action="clear-check-text"${readOnly ? ' disabled' : ''}>清空</button>
           </div>
         </div>
       </section>
@@ -187,7 +187,7 @@ function renderSummary(draft, missing, readOnly) {
   `;
 }
 
-function renderPending(draft, members) {
+function renderPending(draft, members, readOnly) {
   return `
     <section class="check-pending">
       <header class="check-col__head">
@@ -206,7 +206,7 @@ function renderPending(draft, members) {
               ${item.candidateMemberIds.map((memberId) => {
                 const person = members.find((entry) => entry.id === memberId);
                 const meta = person?.studentId || (person ? '无编号' : '已删除');
-                return `<button class="btn btn--sm" type="button" data-action="resolve-ambiguous" data-key="${escapeHtml(item.key)}" data-member="${escapeHtml(memberId)}">${escapeHtml(person?.name || '已删除成员')} · ${escapeHtml(meta)}</button>`;
+                return `<button class="btn btn--sm" type="button" data-action="resolve-ambiguous" data-key="${escapeHtml(item.key)}" data-member="${escapeHtml(memberId)}"${readOnly ? ' disabled' : ''}>${escapeHtml(person?.name || '已删除成员')} · ${escapeHtml(meta)}</button>`;
               }).join('')}
             </div>
           </li>
@@ -303,7 +303,7 @@ function renderResults(draft, roster, readOnly) {
     ${renderSummary(draft, missing, readOnly)}
     <div class="check-results">
       ${renderTodo(missing, draft, readOnly)}
-      ${draft.ambiguous.length ? renderPending(draft, roster.members) : ''}
+      ${draft.ambiguous.length ? renderPending(draft, roster.members, readOnly) : ''}
       ${renderDone(draft, roster.members, readOnly)}
       ${renderUnknown(draft, readOnly)}
     </div>
@@ -354,7 +354,10 @@ function renderHistory(records, roster) {
                 <span class="check-history__title">${escapeHtml(record.title)}</span>
                 <span class="check-history__meta">${escapeHtml(record.date)} · 已完成 ${record.entries.length} · 未完成 ${missing} · ${record.source === 'files' ? '文件名' : '文本'}</span>
               </div>
-              <button class="btn btn--sm" type="button" data-action="view-record" data-id="${escapeHtml(record.id)}">查看</button>
+              <div class="check-history__actions">
+                <button class="btn btn--sm" type="button" data-action="view-record" data-id="${escapeHtml(record.id)}">查看</button>
+                <button class="btn btn--sm btn--ghost" type="button" data-action="delete-record" data-id="${escapeHtml(record.id)}">删除</button>
+              </div>
             </li>
           `;
         }).join('')}</ul>`
@@ -368,6 +371,7 @@ function renderMemberHistory(records, roster) {
   const rows = roster.members
     .map((member) => ({ member, stats: memberCheckHistory(records, member.id) }))
     .filter((row) => row.stats.participated > 0);
+  const legacy = records.filter((record) => !Array.isArray(record.rosterMemberIds)).length;
   return `
     <section class="check-history check-history--members">
       <div class="check-history__head">
@@ -382,6 +386,7 @@ function renderMemberHistory(records, roster) {
             </li>
           `).join('')}</ul>`
         : '<p class="muted check-history__empty">暂无记录</p>'}
+      ${legacy ? `<p class="muted check-member-history__note">另有 ${legacy} 条旧记录未记录参与者，无法判断谁在名单里，未计入按人统计</p>` : ''}
     </section>
   `;
 }
@@ -511,9 +516,18 @@ function applyFiles({ store, ui, render }, names) {
   toast(`已比对 ${names.length} 个文件名`);
 }
 
-export function loadDemoCheck(ctx) {
+export async function loadDemoCheck(ctx) {
   const { store } = ctx;
   const current = activeRoster(store.getState());
+  // 演示接龙的名字只对样例名册有意义，非样例名册先说明再执行，避免静默得到大量未识别。
+  if (current?.members.length && current.origin !== 'demo') {
+    const ok = await confirmDialog({
+      title: '演示接龙只适配样例名册',
+      message: `当前名册「${current.name}」不是样例名册，演示接龙里的姓名与它对不上，继续会得到大量未识别和全员未完成。仍要载入演示接龙吗？`,
+      confirmText: '仍然载入',
+    });
+    if (!ok) return;
+  }
   let switched = null;
   // 当前名册为空时先拿到一份可核对的样例名册：已有完整样例就切过去，没有才新建。
   if (!current || !current.members.length) {
@@ -851,6 +865,10 @@ export async function handleCheckAction(action, dataset, ctx) {
       runTextCheck(ctx);
       return true;
     case 'clear-check-text':
+      if (ctx.store.isReadOnly()) {
+        toast('只读状态下无法清空核对内容，请刷新页面后重试', { danger: true });
+        return true;
+      }
       ctx.ui.check.text = '';
       ctx.ui.check.draft = null;
       ctx.ui.check.stale = false;
@@ -866,32 +884,79 @@ export async function handleCheckAction(action, dataset, ctx) {
         toast('只读状态下无法补种样例名册，请刷新页面后重试', { danger: true });
         return true;
       }
-      loadDemoCheck(ctx);
+      await loadDemoCheck(ctx);
       return true;
     case 'save-check':
+      if (ctx.store.isReadOnly()) {
+        toast('只读状态下无法保存核对记录，请刷新页面后重试', { danger: true });
+        return true;
+      }
       openSaveCheck(ctx);
       return true;
     case 'copy-reminder':
       await copyReminder(ctx);
       return true;
     case 'resolve-ambiguous':
+      if (ctx.store.isReadOnly()) {
+        toast('只读状态下无法确认候选人，请刷新页面后重试', { danger: true });
+        return true;
+      }
       resolveAmbiguous(ctx, dataset.key, dataset.member);
       return true;
     case 'assign-unknown':
+      if (ctx.store.isReadOnly()) {
+        toast('只读状态下无法指认，请刷新页面后重试', { danger: true });
+        return true;
+      }
       openAssignUnknown(ctx, Number(dataset.index));
       return true;
     case 'weak-to-unknown':
+      if (ctx.store.isReadOnly()) {
+        toast('只读状态下无法修改核对结果，请刷新页面后重试', { danger: true });
+        return true;
+      }
       weakToUnknown(ctx, dataset.member);
       return true;
     case 'mark-done':
+      if (ctx.store.isReadOnly()) {
+        toast('只读状态下无法标记已交，请刷新页面后重试', { danger: true });
+        return true;
+      }
       markDone(ctx, dataset.member);
       return true;
     case 'mark-undo':
+      if (ctx.store.isReadOnly()) {
+        toast('只读状态下无法改回未完成，请刷新页面后重试', { danger: true });
+        return true;
+      }
       markUndo(ctx, dataset.member);
       return true;
     case 'view-record':
       openRecordView(ctx.store, dataset.id);
       return true;
+    case 'delete-record': {
+      const record = ctx.store.getState().checks.find((item) => item.id === dataset.id);
+      if (!record) return true;
+      const ok = await confirmDialog({
+        title: '删除核对记录',
+        message: `「${record.title}」删除后不可恢复，按人缺交统计会同步更新。`,
+        confirmText: '删除',
+        danger: true,
+      });
+      if (!ok) return true;
+      const saved = ctx.store.commitAndFlush((state) => {
+        state.checks = state.checks.filter((item) => item.id !== record.id);
+      });
+      if (!saved.ok) {
+        toast(saved.reason === 'readonly'
+          ? '当前页为只读，请刷新后重试'
+          : '删除失败，请导出备份后重试', { danger: true });
+        return true;
+      }
+      ctx.render();
+      toast('核对记录已删除');
+      return true;
+    }
     case 'check-mode':
       ctx.ui.check.mode = dataset.mode === 'files' ? 'files' : 'text';
       ctx.render();

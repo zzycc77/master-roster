@@ -18,9 +18,40 @@
 ```bash
 npm start        # 起本地服务，默认 http://localhost:4173
 npm test         # 跑全部测试（node --test）
+npm run verify:ui # 跑界面验收（真实 Chrome，需 Node 22+）
 ```
 
-无需安装任何依赖，Node 18 以上即可。
+无需安装任何依赖，Node 18 以上即可运行项目与单测。
+
+## 界面验收
+
+单测管不到的地方——390 宽手机布局、弹窗、打印 PDF 的实际页数——用一条命令跑完，不再手工点浏览器、截图或数页数：
+
+```bash
+npm run verify:ui
+```
+
+它会在后台起本地服务、拉起本机 Chrome（headless），逐项输出「通过/失败 + 实测值」。失败项会直接给出界面或尺寸，例如：
+
+```
+✗ 失败
+    390 宽 · 核对页横向溢出：视口 390px · 文档宽 428px · 越界：.check-results 0→428px
+```
+
+只跑某一类：
+
+```bash
+npm run verify:ui -- --list              # 列出全部检查项
+npm run verify:ui -- --filter=390        # 只跑窄屏相关
+npm run verify:ui -- --filter=print      # 只跑打印相关
+npm run verify:ui -- --out=/tmp/verify   # 产物改写到指定目录
+```
+
+当前覆盖 15 项：390 宽下工作台/核对/排座/抽人/抽屉/粘贴弹窗无横向溢出、可输入控件字号 ≥16px、使用说明弹窗、性别图例（屏幕/预览/打印三处）、常规与密集行列座位表 A4 页数、14 列纵向拒印、45 张桌签按 8 卡位分页。
+
+需要 Node 22 以上（用到内置 WebSocket），本机装有 Chrome 即可，不安装 npm 包；Chrome 不在默认位置时用 `CHROME_PATH` 指定。每次运行的 PDF 与失败截图写入 `.verify-output/`（已忽略提交）。
+
+**无法脚本化、仍需人工验收**：真实打印机出纸（纸张、缩放、裁切、颜色），以及 iOS 真机上的 Safari 触控与地址栏遮挡。
 
 ## 技术说明
 
