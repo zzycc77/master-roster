@@ -71,6 +71,30 @@ test('§11.1 补：张一 张一一 两人都完成', () => {
   assert.deepEqual(result.completed.map((item) => item.memberId).sort(), ['a', 'b']);
 });
 
+test('§11.1 补：hasLongerKey 命中遇白名单后缀放行，张一已阅算张一', () => {
+  const matcher = buildMatcher({
+    members: [member('a', '张一'), member('b', '张一一')],
+  });
+  const result = matcher.matchAll('张一已阅\n张一妈妈收到', { allowWeak: true });
+
+  assert.equal(result.completed.length, 1);
+  assert.equal(result.completed[0].memberId, 'a');
+  assert.equal(result.completed[0].occurrenceCount, 2);
+  assert.equal(result.completed[0].weak, false);
+  assert.equal(result.weak.length, 0);
+  assert.equal(result.unrecognized.length, 0);
+});
+
+test('§11.1 补：hasLongerKey 命中非白名单右邻仍拦截，张一心不误吃', () => {
+  const matcher = buildMatcher({
+    members: [member('a', '张一'), member('b', '张一一')],
+  });
+  const result = matcher.matchAll('张一心收作业', { allowWeak: true });
+
+  assert.equal(result.completed.length, 0);
+  assert.equal(result.unrecognized.length, 1);
+});
+
 test('§11.1 补：张一一 连发三次 → 1 人 occurrenceCount 3', () => {
   const matcher = buildMatcher({
     members: [member('a', '张一'), member('b', '张一一')],

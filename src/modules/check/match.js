@@ -89,7 +89,8 @@ export function buildMatcher({ members = [] } = {}) {
     return null;
   }
 
-  // §3.6 姓名扫描：最长优先消费，hasLongerKey 时做右邻保护。
+  // §3.6 姓名扫描：最长优先消费，hasLongerKey 时做右邻保护；
+// 右邻是汉字且落在后缀白名单里则放行（「张一已阅」不算被「张一一」包裹）。
   function scanName(cleaned) {
     const hits = [];
     let position = 0;
@@ -100,7 +101,11 @@ export function buildMatcher({ members = [] } = {}) {
         const entry = index.get(key);
         if (entry.hasLongerKey) {
           const next = cleaned[position + key.length] || '';
-          if (next && TRANSITION_CHAR.test(next)) continue;
+          if (next && TRANSITION_CHAR.test(next)) {
+            // 白名单放行只认汉字右邻；字母数字右邻仍按 §3.6 B 拦截。
+            const whitelisted = /\p{Script=Han}/u.test(next) && !isWeak(cleaned, position, key.length);
+            if (!whitelisted) continue;
+          }
         }
         hits.push({ key, entry, position, weak: isWeak(cleaned, position, key.length) });
         position += key.length;
