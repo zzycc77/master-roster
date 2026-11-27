@@ -8,6 +8,7 @@ import {
 } from '../src/modules/check/match.js';
 import { cleanFileName } from '../src/modules/check/filenames.js';
 import {
+  addManualCompletion,
   aliasConflict,
   createCheckRecord,
   memberCheckHistory,
@@ -457,5 +458,71 @@ test('4 核对草稿成员快照与当前名册人数不一致时提示重核', 
     rosterSnapshotChanged(draft, { members: [member('a', 'x'), member('c', 'y')] }),
     true,
     '同人数不同 id 应判定失效',
+  );
+});
+
+test('§2.1 手工指认：同人只加 occurrenceCount，新条目 via=manual，evidence 截断 40 字', () => {
+  const completed = [];
+  const first = addManualCompletion(completed, 'a', '手工标记已交');
+  assert.equal(first.memberId, 'a');
+  assert.equal(first.via, 'manual');
+  assert.equal(first.occurrenceCount, 1);
+  assert.equal(first.weak, false);
+
+  const again = addManualCompletion(completed, 'a', '第二次提交');
+  assert.equal(again, first, '同人复用同一条目，不另开一条');
+  assert.equal(again.occurrenceCount, 2);
+  assert.equal(again.evidence, '手工标记已交', 'evidence 保持首次记录');
+
+  const long = addManualCompletion(completed, 'b', '很长的原句'.repeat(20));
+  assert.equal(long.evidence.length, 40);
+  assert.equal(completed.length, 2);
+});
+
+test('§3.4 一字姓名与一字别名不建索引，学号不足 4 位不锚定', () => {
+  const matcher = buildMatcher({
+    members: [
+      member('a', '张'),
+      member('b', '李四', { aliases: ['四'] }),
+      member('c', '王五', { studentId: '123' }),
+    ],
+  });
+  const result = matcher.matchAll('张已交\n四已交\n123', { allowWeak: false });
+  assert.equal(result.completed.length, 0, '一字姓名、一字别名、3 位学号都认不出人');
+  assert.equal(result.unrecognized.length, 3);
+  // 同一份名册里完整的两字姓名仍正常命中，排除「整个匹配器失效」的误读。
+  assert.deepEqual(
+    matcher.matchAll('李四已交', { allowWeak: false }).completed.map((item) => item.memberId),
+    ['b'],
+  );
+});
+
+test('§3.1 超长输入按 maxInputChars 截断后再匹配', () => {
+  const matcher = buildMatcher({ members: [member('a', '张三')] });
+  const text = `${'甲'.repeat(50)}张三`;
+  const truncated = matcher.matchAll(text, { maxInputChars: 10 });
+  assert.equal(truncated.completed.length, 0, '截断后尾部的姓名匹配不到');
+  assert.equal(truncated.unrecognized.length, 1);
+  const kept = matcher.matchAll(text, { maxInputChars: 60 });
+  assert.deepEqual(kept.completed.map((item) => item.memberId), ['a']);
+});
+
+test('§4.3 文件名清洗补：副本/copy/第N组前缀/v2/尾号/剥空回退，左右包裹拒绝', () => {
+  assert.equal(cleanFileName('张三-副本.docx'), '张三');
+  assert.equal(cleanFileName('张三 copy.docx'), '张三');
+  assert.equal(cleanFileName('第2组-张三.docx'), '张三');
+  assert.equal(cleanFileName('张三 v2.docx'), '张三');
+  assert.equal(cleanFileName('张三 12.docx'), '张三');
+  assert.equal(cleanFileName('作文.docx'), '作文', '噪声词剥空后回退原词');
+
+  const matcher = buildMatcher({ members: [member('a', '张三')] });
+  const wrapped = matcher.matchFiles([{ name: '甲张三乙.docx' }]);
+  assert.equal(wrapped.completed.length, 0, '被更长汉字串包裹的姓名拒绝认领');
+  assert.equal(wrapped.unrecognized.length, 1);
+  const separated = matcher.matchFiles([{ name: '甲-张三-乙.docx' }]);
+  assert.deepEqual(
+    separated.completed.map((item) => item.memberId),
+    ['a'],
+    '分隔符隔开的同名仍可认',
   );
 });

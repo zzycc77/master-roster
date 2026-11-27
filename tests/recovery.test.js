@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createStore, recoveryNotice } from '../src/store.js';
+import { createStore, formatSavedAt, recoveryNotice } from '../src/store.js';
 import { KEY_SNAPSHOT, KEY_WS, buildSnapshot } from '../src/storage.js';
 
 function mockStorage(initial = {}) {
@@ -188,4 +188,65 @@ test('8 commitAndFlush：写盘失败返回 ok:false 并切只读，不谎报成
   assert.equal(result.ok, false);
   assert.equal(store.isReadOnly(), true, '写不进就切只读，提示老师导出备份');
   assert.equal(store.getWriteFailure().reason, 'quota');
+});
+
+test('9 导入备份：replaceWorkspace 成功替换本机数据，挂起的延迟保存不再回写旧数据', () => {
+  const original = JSON.stringify(readableWorkspace());
+  const storage = mockStorage({ [KEY_WS]: original });
+  const store = createStore({ storage, saveDelay: 60_000 });
+  // 先做一次改动：只进内存与延迟保存队列，还没落盘。
+  store.commit((state) => {
+    state.checks.push({ id: 'chk-pending' });
+  });
+
+  const imported = readableWorkspace();
+  imported.rosters[0].name = '导入班';
+  const events = [];
+  store.subscribe((state, event) => events.push(event?.type ?? 'change'));
+
+  const result = store.replaceWorkspace(imported);
+  assert.equal(result.ok, true);
+  assert.equal(store.getState().rosters[0].name, '导入班');
+  assert.equal(JSON.parse(storage.getItem(KEY_WS)).rosters[0].name, '导入班');
+  assert.equal(events.includes('imported'), true);
+
+  // 关键回归点：导入前 commit 挂起的保存已取消，flush 不会把旧 state 写回去覆盖导入结果。
+  assert.equal(store.flush(), null, '挂起保存已随导入取消');
+  const onDisk = JSON.parse(storage.getItem(KEY_WS));
+  assert.equal(onDisk.rosters[0].name, '导入班');
+  assert.deepEqual(onDisk.checks, [], '挂起的 chk-pending 没有落盘');
+});
+
+test('9 导入备份：只读时拒绝导入且不改动数据，写盘失败保留原数据', () => {
+  const original = JSON.stringify(readableWorkspace());
+  const storage = mockStorage({ [KEY_WS]: original });
+  const store = createStore({ storage });
+
+  store.setReadOnly(true);
+  assert.equal(store.commit(() => {}), false, '只读时 commit 直接拒绝');
+  assert.deepEqual(store.replaceWorkspace(readableWorkspace()), { ok: false, reason: 'readonly' });
+  assert.equal(storage.getItem(KEY_WS), original);
+
+  store.setReadOnly(false);
+  storage.failNext(3); // 新值两次写入与快照写入都失败，写回旧值成功
+  const failed = store.replaceWorkspace({ ...readableWorkspace(), rosters: [] });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.reason, 'quota');
+  assert.equal(storage.getItem(KEY_WS), original, '主 key 写回旧值，不以缺失收尾');
+  assert.equal(store.getState().rosters[0].name, '现有名册', '内存 state 不被替换');
+  assert.equal(store.isReadOnly(), false);
+});
+
+test('§2.5 ⑤ 进度提示：formatSavedAt 兜底与快照截断话术', () => {
+  assert.equal(formatSavedAt(0), '未知时刻');
+  assert.equal(formatSavedAt('not-a-number'), '未知时刻');
+  const date = new Date(2026, 10, 15, 9, 5);
+  assert.equal(formatSavedAt(date.getTime()), '2026-11-15 09:05');
+  assert.equal(recoveryNotice(null), '');
+
+  const truncated = recoveryNotice({ savedAt: date.getTime(), truncated: true, keptMembers: 37 });
+  assert.ok(truncated.includes('2026-11-15 09:05'));
+  assert.ok(truncated.includes('仅保留前 37 人'));
+  assert.ok(truncated.includes('核对归档未包含在内'));
+  assert.equal(truncated.includes('请立即导出备份'), false, '非只读不带导出警告');
 });

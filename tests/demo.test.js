@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../src/store.js';
 import { createMember, createRoster } from '../src/schema.js';
-import { ensureDemoRosterForCheck } from '../src/modules/roster/demo.js';
+import {
+  demoHealFailureText,
+  ensureDemoRosterForCheck,
+  healEmptyDemoRoster,
+} from '../src/modules/roster/demo.js';
 
 function memoryStorage() {
   const map = new Map();
@@ -95,4 +99,29 @@ test('载入演示接龙：只剩 0 人样例时就地补种，不再新建', ()
   assert.equal(result.switched, true);
   assert.equal(result.roster.members.length, 45);
   assert.equal(store.getState().rosters.length, 2);
+});
+
+test('核对前自愈：空的非样例名册拒绝补种并说明原因，空样例就地补种', () => {
+  const store = createStore({ storage: memoryStorage() });
+
+  assert.deepEqual(healEmptyDemoRoster(store, null), { roster: null, ok: true, reason: null });
+
+  const mine = createRoster({ name: '我的班' });
+  store.commitAndFlush((state) => {
+    state.rosters.push(mine);
+    state.settings.activeRosterId = mine.id;
+  });
+  const notDemo = healEmptyDemoRoster(store, mine);
+  assert.equal(notDemo.ok, false);
+  assert.equal(notDemo.reason, 'not-demo');
+  assert.equal(mine.members.length, 0, '非样例名册不被补种');
+  assert.match(demoHealFailureText(notDemo.reason), /不是样例名册/);
+
+  const demo = createRoster({ name: '演示名册', origin: 'demo' });
+  store.commitAndFlush((state) => {
+    state.rosters.push(demo);
+  });
+  const healed = healEmptyDemoRoster(store, demo);
+  assert.equal(healed.ok, true);
+  assert.equal(healed.roster.members.length, 45);
 });

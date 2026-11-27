@@ -5,7 +5,7 @@ import { join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-import { renderMemberTable } from '../src/modules/roster/view.js';
+import { cascadeSummary, renderMemberTable } from '../src/modules/roster/view.js';
 import { tourBodyHtml } from '../src/ui/tour.js';
 import { PAPER, printMetrics, renderPrintHtml, toPrintModel } from '../src/modules/seats/print.js';
 import { buildGrid } from '../src/modules/seats/grid.js';
@@ -49,6 +49,28 @@ test('工作台表：空表一行短状态且 colspan 为 5', () => {
   assert.ok(html.includes('还没有成员'));
   assert.ok(html.includes('colspan="5"'));
   assert.equal(html.includes('粘贴导入或手动添加'), false);
+});
+
+test('删除级联统计：按名册归属数清核对记录、布局与排座，不串名册', () => {
+  const state = {
+    checks: [
+      { id: 'c1', rosterId: 'r1' },
+      { id: 'c2', rosterId: 'r2' },
+      { id: 'c3', rosterId: 'r1' },
+    ],
+    layouts: [
+      { id: 'L1', rosterId: 'r1' },
+      { id: 'L2', rosterId: 'r2' },
+    ],
+    assignments: [
+      { id: 'a1', layoutId: 'L1' },
+      { id: 'a2', layoutId: 'L2' },
+      { id: 'a3', layoutId: 'L9' },
+    ],
+  };
+  assert.deepEqual(cascadeSummary(state, ['r1']), { checks: 2, layouts: 1, assignments: 1 });
+  assert.deepEqual(cascadeSummary(state, ['r1', 'r2']), { checks: 3, layouts: 2, assignments: 2 });
+  assert.deepEqual(cascadeSummary(state, ['r404']), { checks: 0, layouts: 0, assignments: 0 });
 });
 
 test('.cell-name 字号为 15px', () => {

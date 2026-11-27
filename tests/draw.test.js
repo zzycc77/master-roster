@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { draw, drawNoRepeat, group } from '../src/modules/draw/group.js';
 import { GROUP_SKINS, skinClass, skinForGroup } from '../src/modules/draw/skins.js';
-import { renderGroupCard, renderGroupResult } from '../src/modules/draw/view.js';
+import { currentPool, renderGroupCard, renderGroupResult } from '../src/modules/draw/view.js';
 import { DEMO_ROSTER } from '../demo/sample-roster.js';
 
 function demoMembers() {
@@ -34,6 +34,21 @@ test('不重复抽取：池 45 抽 5 → 池 40，抽中者从池中移除', () 
   assert.equal(remaining.length, 40);
   assert.equal(new Set([...picked, ...remaining]).size, 45);
   assert.ok(picked.every((id) => !remaining.includes(id)));
+});
+
+test('抽人池：沿用剩余池时剔除已删除成员，跨名册不串池', () => {
+  const roster = { id: 'r1', members: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] };
+  assert.deepEqual(currentPool({ settings: { draw: null } }, roster), ['a', 'b', 'c']);
+  assert.deepEqual(
+    currentPool({ settings: { draw: { rosterId: 'r2', remaining: ['z'] } } }, roster),
+    ['a', 'b', 'c'],
+    '保存的是别的名册的剩余池时，回到本名册全员',
+  );
+  assert.deepEqual(
+    currentPool({ settings: { draw: { rosterId: 'r1', remaining: ['a', 'ghost', 'c'] } } }, roster),
+    ['a', 'c'],
+    '剩余池里已删除的成员不再参与抽取',
+  );
 });
 
 test('分组：45 人 7 组，人数差 ≤1、无重复无遗漏、M/F 偏差 ≤1', () => {

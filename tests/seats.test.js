@@ -34,6 +34,7 @@ import {
 import { validateBackup } from '../src/validate.js';
 import {
   isDirty,
+  latestAssignment,
   shouldIgnoreSeatClick,
   shouldStartSeatDrag,
   unseatedCount,
@@ -614,4 +615,36 @@ test('7 拖拽后的尾随 click 只忽略落点座位，其它点击不被吞',
   assert.equal(shouldIgnoreSeatClick(guard, 1, 3, 1100), false, '其它座位照常处理');
   assert.equal(shouldIgnoreSeatClick(guard, 1, 2, 1800), false, '守卫过期后照常处理');
   assert.equal(shouldIgnoreSeatClick(null, 1, 2, 1100), false, '无守卫不吞点击');
+});
+
+test('求解前清洗输入：重复成员去重，畸形/自配/含非成员的互斥对与非成员锁定项剔除', () => {
+  const assignment = solve({
+    grid: buildGrid(2, 2),
+    memberIds: ['a', 'a', 'b', 'b'],
+    lockedFrontIds: ['a', 'ghost', 'b', 'a'],
+    conflictPairs: [['a', 'a'], ['a', 'ghost'], ['a', 'b'], ['b'], null, 'x'],
+    seed: 11,
+  });
+  assert.equal(assignment.solve.status, 'ok');
+  assert.deepEqual(assignment.constraints, {
+    lockedFrontIds: ['a', 'b'],
+    conflictPairs: [['a', 'b']],
+  });
+  const seated = Object.values(assignment.seats).filter(Boolean);
+  assert.equal(seated.length, 2, '重复 id 只排一个座');
+  assert.deepEqual(seated.sort(), ['a', 'b']);
+});
+
+test('latestAssignment 取该布局最后一条排座，不串布局', () => {
+  const state = {
+    assignments: [
+      { id: 'asg1', layoutId: 'L1' },
+      { id: 'asg2', layoutId: 'L2' },
+      { id: 'asg3', layoutId: 'L1' },
+    ],
+  };
+  assert.equal(latestAssignment(state, 'L1').id, 'asg3');
+  assert.equal(latestAssignment(state, 'L2').id, 'asg2');
+  assert.equal(latestAssignment(state, 'L9'), null);
+  assert.equal(latestAssignment({ assignments: [] }, 'L1'), null);
 });
