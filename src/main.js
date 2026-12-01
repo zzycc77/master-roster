@@ -64,6 +64,9 @@ const ui = {
     orientation: 'portrait',
     selected: null,
     drag: null,
+    locatedMemberId: null,
+    selectedUnseatedId: null,
+    membersOpen: null,
     solveSeed: 0,
     undo: [],
     notice: null,
@@ -372,20 +375,6 @@ function renderWorkbench(state, roster) {
   return `
     <section class="page">
       <header class="page__head page__head--actions">
-        <div class="page__entries">
-          <div class="page__entry">
-            <button class="btn" type="button" data-action="goto-seats">排座与桌签</button>
-            <span class="page__entry-state">${seatsEntryState(state, roster)}</span>
-          </div>
-          <div class="page__entry">
-            <button class="btn" type="button" data-action="goto-check">收齐核对</button>
-            <span class="page__entry-state">${checkEntryState(state, roster)}</span>
-          </div>
-          <div class="page__entry">
-            <button class="btn" type="button" data-action="goto-draw">抽人分组</button>
-            <span class="page__entry-state">${currentPool(state, roster).length} 人可抽</span>
-          </div>
-        </div>
         <div class="page__actions">
           <button class="btn btn--primary" type="button" data-action="paste-import"${readOnly ? ' disabled' : ''}>粘贴导入</button>
           <button class="btn" type="button" data-action="add-member"${readOnly ? ' disabled' : ''}>添加成员</button>
@@ -396,19 +385,51 @@ function renderWorkbench(state, roster) {
   `;
 }
 
+// 左栏顶部只负责打开名册抽屉，不再兼作回工作台的入口。
 function renderTopbar(roster) {
-  const onRoster = window.location.hash === ROUTE_ROSTER;
-  // 子页点顶栏名册名回工作台；工作台仍然打开抽屉。
-  const nameAction = roster && !onRoster ? 'goto-roster' : 'open-drawer';
   return `
-    <header class="topbar">
-      <button class="roster-switch" type="button" data-action="${nameAction}">
-        <span class="roster-switch__label">当前名册</span>
-        <span class="roster-switch__name">${roster ? escapeHtml(roster.name) : '打开名册管理'}</span>
-        ${roster ? `<span class="roster-switch__meta">${roster.members.length} 人</span>` : ''}
-      </button>
-      ${onRoster ? '' : '<button class="btn btn--ghost" type="button" data-action="open-drawer">名册管理</button>'}
-    </header>
+    <button class="roster-switch" type="button" data-action="open-drawer">
+      <span class="roster-switch__label">当前名册</span>
+      <span class="roster-switch__name">${roster ? escapeHtml(roster.name) : '打开名册管理'}</span>
+      ${roster ? `<span class="roster-switch__meta">${roster.members.length} 人</span>` : ''}
+      <span class="roster-switch__switch">切换 ▾</span>
+    </button>
+  `;
+}
+
+function renderNav(state, roster) {
+  const hash = window.location.hash;
+  const items = [
+    { route: ROUTE_ROSTER, action: 'goto-roster', label: '名册' },
+    {
+      route: ROUTE_SEATS,
+      action: 'goto-seats',
+      label: '排座与桌签',
+      sub: roster ? seatsEntryState(state, roster) : '',
+    },
+    {
+      route: ROUTE_CHECK,
+      action: 'goto-check',
+      label: '收齐核对',
+      sub: roster ? checkEntryState(state, roster) : '',
+    },
+    {
+      route: ROUTE_DRAW,
+      action: 'goto-draw',
+      label: '抽人分组',
+      sub: roster ? `${currentPool(state, roster).length} 人可抽` : '',
+    },
+  ];
+  return `
+    <nav class="app-nav__items" aria-label="功能导航">
+      ${items.map((item) => `
+        <button class="app-nav__item${hash === item.route ? ' is-active' : ''}" type="button"
+          data-action="${item.action}"${hash === item.route ? ' aria-current="page"' : ''}>
+          <span class="app-nav__title">${item.label}</span>
+          ${item.sub ? `<span class="app-nav__state">${escapeHtml(item.sub)}</span>` : ''}
+        </button>
+      `).join('')}
+    </nav>
   `;
 }
 
@@ -433,9 +454,14 @@ function render() {
   const app = document.getElementById('app');
   app.innerHTML = `
     <div class="app${ui.drawer ? ' is-drawer-open' : ''}">
-      ${renderTopbar(roster)}
-      ${renderStatus(state, meta)}
-      <main class="main">${content}</main>
+      <aside class="app-nav">
+        ${renderTopbar(roster)}
+        ${renderNav(state, roster)}
+      </aside>
+      <div class="app-body">
+        ${renderStatus(state, meta)}
+        <main class="main">${content}</main>
+      </div>
       ${ui.drawer
         ? `<div class="drawer-backdrop" data-action="close-drawer"></div>
            <aside class="drawer" aria-label="名册管理">${renderDrawer(state, meta, store.isReadOnly(), { pref: ui.theme, open: ui.themeOpen })}</aside>`
@@ -470,6 +496,9 @@ const READ_ONLY_ACTIONS = new Set([
   'view-record',
   'switch-layout',
   'seat-tap',
+  'toggle-seats-members',
+  'locate-member',
+  'select-unseated',
   'seats-view',
   'seats-theme',
   'seats-orientation',

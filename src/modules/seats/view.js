@@ -62,6 +62,9 @@ function resetForRoster(ui, roster, state) {
   seats.conflictPairs = [];
   seats.selected = null;
   seats.drag = null;
+  seats.locatedMemberId = null;
+  seats.selectedUnseatedId = null;
+  seats.membersOpen = null;
   seats.undo = [];
   seats.notice = null;
   seats.failure = null;
@@ -107,6 +110,9 @@ function ensureSeatsState(ctx) {
     seats.loadedLayoutId = layout.id;
     seats.undo = [];
     seats.selected = null;
+    seats.locatedMemberId = null;
+    seats.selectedUnseatedId = null;
+    seats.membersOpen = null;
     seats.notice = null;
     seats.failure = null;
     seats.printError = '';
@@ -156,6 +162,42 @@ export function unseatedCount(members, assignment) {
   if (!assignment) return 0;
   const seated = new Set(Object.values(assignment.seats || {}).filter(Boolean));
   return members.filter((member) => !seated.has(member.id)).length;
+}
+
+function seatKeyOfMember(assignment, memberId) {
+  for (const [key, id] of Object.entries(assignment.seats || {})) {
+    if (id === memberId) return key;
+  }
+  return null;
+}
+
+// 排座页成员名单：未入座在上，已入座按座位号排序。
+export function seatsMemberRows(roster, grid, assignment) {
+  const unseated = [];
+  const seated = [];
+  for (const member of roster?.members || []) {
+    const key = seatKeyOfMember(assignment, member.id);
+    if (!key) {
+      unseated.push({ member, seatNo: null });
+    } else {
+      seated.push({
+        member,
+        seatNo: grid?.numbers?.get(key) ?? null,
+      });
+    }
+  }
+  seated.sort((a, b) => (a.seatNo ?? 0) - (b.seatNo ?? 0));
+  return { unseated, seated };
+}
+
+// 点空座落位只换这一格，不动其他已排好的同学；不合法时返回 null。
+export function withMemberAtSeat(assignment, memberId, r, c, grid) {
+  if (!assignment || !grid) return null;
+  if (grid.cells[r]?.[c] !== 'seat') return null;
+  const key = `${r}:${c}`;
+  if (assignment.seats[key]) return null;
+  if (seatKeyOfMember(assignment, memberId)) return null;
+  return { ...assignment, seats: { ...assignment.seats, [key]: memberId } };
 }
 
 // 拖拽结束后的那次 click：只忽略正好落在落点座位、且紧随拖拽的那一次，
@@ -398,6 +440,7 @@ function renderSeatMap(ctx, roster, grid, assignment) {
   const ui = ctx.ui;
   const locked = new Set(assignment.constraints.lockedFrontIds);
   const selected = ui.seats.selected;
+  const locatedId = ui.seats.locatedMemberId;
   const cells = [];
   for (let r = 0; r < grid.rows; r += 1) {
     for (let c = 0; c < grid.cols; c += 1) {
@@ -415,6 +458,7 @@ function renderSeatMap(ctx, roster, grid, assignment) {
       const isSelected = selected && selected.r === r && selected.c === c;
       const classes = ['seat', memberId ? 'seat--filled' : 'seat--empty'];
       if (isSelected) classes.push('is-selected');
+      if (memberId && memberId === locatedId) classes.push('is-located');
       cells.push(`
         <button class="${classes.join(' ')}" type="button" data-action="seat-tap"
           data-r="${r}" data-c="${c}"${memberId ? ` data-member="${escapeHtml(memberId)}"` : ''}>
@@ -455,6 +499,51 @@ export function fitSeatsPreview() {
   inner.style.zoom = String(scale);
 }
 
+function seatsWide() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true;
+  return window.matchMedia('(min-width: 961px)').matches;
+}
+
+function renderMemberList(ctx, roster, grid, assignment) {
+  const { unseated, seated } = seatsMemberRows(roster, grid, assignment);
+  const selectedId = ctx.ui.seats.selectedUnseatedId;
+  const locatedId = ctx.ui.seats.locatedMemberId;
+  return `
+    <aside class="seats-members" aria-label="成员名单">
+      <header class="seats-members__head">
+        <h3>成员名单</h3>
+        <span class="muted">${unseated.length} 人未入座</span>
+      </header>
+      <section class="seats-members__group">
+        <h4>未入座 · ${unseated.length}</h4>
+        ${unseated.length
+          ? `<ul class="seats-members__list">${unseated.map(({ member }) => `
+              <li>
+                <button class="seats-members__name${member.id === selectedId ? ' is-selected' : ''}" type="button"
+                  data-action="select-unseated" data-id="${escapeHtml(member.id)}">${escapeHtml(member.name)}</button>
+              </li>
+            `).join('')}</ul>`
+          : '<p class="seats-members__empty">全员已入座</p>'}
+      </section>
+      <section class="seats-members__group">
+        <h4>已入座 · ${seated.length}</h4>
+        ${seated.length
+          ? `<ul class="seats-members__list">${seated.map(({ member, seatNo }) => `
+              <li>
+                <button class="seats-members__name${member.id === locatedId ? ' is-located' : ''}" type="button"
+                  data-action="locate-member" data-id="${escapeHtml(member.id)}">
+                  <span class="seats-members__check" aria-hidden="true">✓</span>
+                  <span>${escapeHtml(member.name)}</span>
+                  <span class="seats-members__seat-no">#${seatNo ?? '—'}</span>
+                </button>
+              </li>
+            `).join('')}</ul>`
+          : '<p class="seats-members__empty">还没有人入座</p>'}
+      </section>
+    </aside>
+  `;
+}
+
 function renderResult(ctx, roster, state, layout, assignment) {
   const ui = ctx.ui;
   const readOnly = ctx.store.isReadOnly();
@@ -462,6 +551,7 @@ function renderResult(ctx, roster, state, layout, assignment) {
   const rotate = grid ? canRotateColumns(grid) : { ok: false, reason: 'no-layout', message: '' };
   const validation = assignment && grid ? validateAssignment(assignment, grid) : null;
   const gap = assignment ? unseatedCount(roster.members, assignment) : 0;
+  const membersOpen = Boolean(assignment) && (ui.seats.membersOpen ?? (gap > 0 && seatsWide()));
   const violationNames = validation?.violations
     .map(([a, b]) => `${memberName(roster, a)} ↔ ${memberName(roster, b)}`)
     .join('、');
@@ -473,6 +563,9 @@ function renderResult(ctx, roster, state, layout, assignment) {
           <h2>座位表</h2>
         </div>
         <div class="page__actions">
+          ${assignment
+            ? `<button class="btn btn--sm btn--ghost" type="button" data-action="toggle-seats-members" aria-expanded="${membersOpen}">${membersOpen ? '收起名单' : '成员名单'}</button>`
+            : ''}
           <button class="btn btn--sm" type="button" data-action="rotate-left"${rotate.ok && assignment && !readOnly ? '' : ' disabled'}>← 按列左移</button>
           <button class="btn btn--sm" type="button" data-action="rotate-right"${rotate.ok && assignment && !readOnly ? '' : ' disabled'}>按列右移 →</button>
           <button class="btn btn--sm" type="button" data-action="undo-seats"${ui.seats.undo.length && !readOnly ? '' : ' disabled'}>撤销</button>
@@ -488,7 +581,12 @@ function renderResult(ctx, roster, state, layout, assignment) {
         ? `<p class="muted seats-hint">${escapeHtml(rotate.message)}</p>`
         : ''}
       ${assignment && grid
-        ? `${renderSeatMap(ctx, roster, grid, assignment)}
+        ? `${membersOpen
+             ? `<div class="seats-result__body">
+                  ${renderMemberList(ctx, roster, grid, assignment)}
+                  <div class="seats-result__map">${renderSeatMap(ctx, roster, grid, assignment)}</div>
+                </div>`
+             : renderSeatMap(ctx, roster, grid, assignment)}
            <p class="seats-validate${validation.ok ? '' : ' seats-validate--warn'}">${validation.ok
              ? `已排 ${Object.values(assignment.seats).filter(Boolean).length} 人 · 求解 ${assignment.solve.attempts} 轮 · 无互斥相邻。`
              : `有 ${validation.violations.length} 对互斥相邻：${escapeHtml(violationNames)}。座位已保存，不阻止。`}</p>
@@ -672,6 +770,8 @@ function persistLayout(ctx, roster, { announce = true } = {}) {
       ui.seats.notice = null;
       ui.seats.failure = null;
       ui.seats.selected = null;
+      ui.seats.locatedMemberId = null;
+      ui.seats.selectedUnseatedId = null;
     }
     ui.seats.draft.name = name;
     if (announce) toast(geometryChanged ? '布局已保存，旧座位已作废' : '布局已保存');
@@ -707,6 +807,8 @@ function solveSeats(ctx) {
     return;
   }
   const ui = ctx.ui;
+  ui.seats.locatedMemberId = null;
+  ui.seats.selectedUnseatedId = null;
   const layout = persistLayout(ctx, roster, { announce: false });
   if (!layout) {
     toast('布局保存失败，未开始排座', { danger: true });
@@ -761,6 +863,83 @@ function renderNow(ctx) {
   if (typeof ctx.render === 'function') ctx.render();
 }
 
+function scrollToLocated() {
+  if (typeof document === 'undefined') return;
+  const el = document.querySelector('.seat.is-located');
+  el?.scrollIntoView?.({ behavior: 'smooth', block: 'center', inline: 'center' });
+}
+
+function locateMember(ctx, memberId) {
+  if (!ensureSeatsState(ctx)) return;
+  ctx.ui.seats.locatedMemberId = memberId;
+  ctx.ui.seats.selectedUnseatedId = null;
+  renderNow(ctx);
+  scrollToLocated();
+}
+
+function selectUnseated(ctx, memberId) {
+  if (!ensureSeatsState(ctx)) return;
+  const ui = ctx.ui;
+  ui.seats.selectedUnseatedId = ui.seats.selectedUnseatedId === memberId ? null : memberId;
+  ui.seats.locatedMemberId = null;
+  renderNow(ctx);
+}
+
+function toggleMemberList(ctx) {
+  const roster = ensureSeatsState(ctx);
+  if (!roster) return;
+  const state = ctx.store.getState();
+  const layout = savedLayout(state, ctx.ui);
+  const assignment = layout ? latestAssignment(state, layout.id) : null;
+  if (!assignment) return;
+  const gap = unseatedCount(roster.members, assignment);
+  const open = ctx.ui.seats.membersOpen ?? (gap > 0 && seatsWide());
+  ctx.ui.seats.membersOpen = !open;
+  renderNow(ctx);
+}
+
+function fillEmptySeat(ctx, memberId, r, c) {
+  const roster = ensureSeatsState(ctx);
+  if (!roster) return;
+  if (ctx.store.isReadOnly()) {
+    toast('当前页为只读，请刷新后再操作', { danger: true });
+    return;
+  }
+  const ui = ctx.ui;
+  const state = ctx.store.getState();
+  const layout = savedLayout(state, ui);
+  const assignment = layout ? latestAssignment(state, layout.id) : null;
+  const member = roster.members.find((item) => item.id === memberId);
+  if (!layout || !assignment || !member) return;
+  const grid = layoutGrid(layout);
+  const next = withMemberAtSeat(assignment, memberId, r, c, grid);
+  if (!next) {
+    ui.seats.selectedUnseatedId = null;
+    renderNow(ctx);
+    return;
+  }
+
+  pushUndo(ui, assignment);
+  const written = ctx.store.commitAndFlush((draft) => replaceAssignment(draft, next));
+  if (!written.ok) {
+    ui.seats.undo.pop();
+    if (written.reason === 'readonly') replaceAssignment(ctx.store.getState(), assignment);
+    ui.seats.selectedUnseatedId = null;
+    ui.seats.notice = { message: '刚才那次落座未保存，已回到保存前的座位', undo: false };
+    renderNow(ctx);
+    toast('刚才那次落座未保存，已回到保存前的座位', { danger: true });
+    return;
+  }
+  const seatNo = grid.numbers.get(`${r}:${c}`);
+  ui.seats.selectedUnseatedId = null;
+  ui.seats.locatedMemberId = memberId;
+  ui.seats.selected = null;
+  ui.seats.notice = null;
+  renderNow(ctx);
+  scrollToLocated();
+  toast(`已把「${member.name}」放到 #${seatNo}`);
+}
+
 function swapSeats(ctx, from, to) {
   const roster = ensureSeatsState(ctx);
   if (!roster) return;
@@ -768,6 +947,8 @@ function swapSeats(ctx, from, to) {
     toast('当前页为只读，请刷新后再操作', { danger: true });
     return;
   }
+  ctx.ui.seats.locatedMemberId = null;
+  ctx.ui.seats.selectedUnseatedId = null;
   if (from.r === to.r && from.c === to.c) return;
   const state = ctx.store.getState();
   const layout = savedLayout(state, ctx.ui);
@@ -829,6 +1010,8 @@ function rotateSeats(ctx, dir) {
     toast('当前页为只读，请刷新后再操作', { danger: true });
     return;
   }
+  ctx.ui.seats.locatedMemberId = null;
+  ctx.ui.seats.selectedUnseatedId = null;
   const state = ctx.store.getState();
   const layout = savedLayout(state, ctx.ui);
   const assignment = layout ? latestAssignment(state, layout.id) : null;
@@ -880,6 +1063,8 @@ function undoSeats(ctx) {
   const next = { ...assignment, seats: { ...entry.seats } };
   const written = ctx.store.commitAndFlush((draft) => replaceAssignment(draft, next));
   ui.seats.selected = null;
+  ui.seats.locatedMemberId = null;
+  ui.seats.selectedUnseatedId = null;
   ui.seats.notice = null;
   renderNow(ctx);
   toast(written.ok ? '已撤销' : '撤销结果写入失败，座位未改变', { danger: !written.ok });
@@ -906,6 +1091,8 @@ function applySize(ctx) {
   }
   ui.seats.draft = { ...draft, rows, cols, cells };
   ui.seats.selected = null;
+  ui.seats.locatedMemberId = null;
+  ui.seats.selectedUnseatedId = null;
   ui.seats.notice = null;
   renderNow(ctx);
 }
@@ -915,6 +1102,8 @@ function toggleCell(ctx, r, c) {
   if (!cells[r] || cells[r][c] === undefined || cells[r][c] === 'aisle') return;
   cells[r][c] = cells[r][c] === 'seat' ? 'blocked' : 'seat';
   ctx.ui.seats.selected = null;
+  ctx.ui.seats.locatedMemberId = null;
+  ctx.ui.seats.selectedUnseatedId = null;
   renderNow(ctx);
 }
 
@@ -926,6 +1115,8 @@ function toggleAisle(ctx, col) {
     draft.cells[r][col] = isAisle ? 'seat' : 'aisle';
   }
   ctx.ui.seats.selected = null;
+  ctx.ui.seats.locatedMemberId = null;
+  ctx.ui.seats.selectedUnseatedId = null;
   renderNow(ctx);
 }
 
@@ -946,6 +1137,9 @@ async function switchLayout(ctx, layoutId) {
   ui.seats.layoutId = layoutId;
   ui.seats.loadedLayoutId = null;
   ui.seats.drag = null;
+  ui.seats.locatedMemberId = null;
+  ui.seats.selectedUnseatedId = null;
+  ui.seats.membersOpen = null;
   ensureSeatsState(ctx);
   renderNow(ctx);
 }
@@ -962,6 +1156,9 @@ async function newLayout(ctx, roster) {
   ui.seats.conflictPairs = [];
   ui.seats.selected = null;
   ui.seats.drag = null;
+  ui.seats.locatedMemberId = null;
+  ui.seats.selectedUnseatedId = null;
+  ui.seats.membersOpen = null;
   ui.seats.undo = [];
   ui.seats.notice = null;
   ui.seats.failure = null;
@@ -1100,6 +1297,15 @@ export async function handleSeatsAction(action, dataset, ctx) {
     case 'seat-tap':
       handleSeatTap(ctx, Number(dataset.r), Number(dataset.c), dataset.member);
       return true;
+    case 'toggle-seats-members':
+      toggleMemberList(ctx);
+      return true;
+    case 'locate-member':
+      locateMember(ctx, dataset.id);
+      return true;
+    case 'select-unseated':
+      selectUnseated(ctx, dataset.id);
+      return true;
     case 'seats-view':
       ctx.ui.seats.view = ['front', 'top', 'cards'].includes(dataset.view) ? dataset.view : 'front';
       ctx.ui.seats.printError = '';
@@ -1143,6 +1349,16 @@ function handleSeatTap(ctx, r, c, memberId) {
   if (!layout || !assignment) return;
   const grid = layoutGrid(layout);
   if (grid.cells[r]?.[c] !== 'seat') return;
+
+  if (ctx.ui.seats.selectedUnseatedId) {
+    if (memberId) {
+      ctx.ui.seats.selectedUnseatedId = null;
+      renderNow(ctx);
+      return;
+    }
+    fillEmptySeat(ctx, ctx.ui.seats.selectedUnseatedId, r, c);
+    return;
+  }
 
   const selected = ctx.ui.seats.selected;
   if (!selected) {

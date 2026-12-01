@@ -33,10 +33,13 @@ import {
 } from '../src/schema.js';
 import { validateBackup } from '../src/validate.js';
 import {
+  handleSeatsAction,
   isDirty,
+  seatsMemberRows,
   shouldIgnoreSeatClick,
   shouldStartSeatDrag,
   unseatedCount,
+  withMemberAtSeat,
 } from '../src/modules/seats/view.js';
 
 function backupPayload(data) {
@@ -606,6 +609,122 @@ test('4 未入座人数：按已排座位与当前名册比对', () => {
   assert.equal(unseatedCount(members, assignment), 1);
   assert.equal(unseatedCount(members, null), 0);
   assert.equal(unseatedCount([{ id: 'a' }], assignment), 0, '少排的座位不算未入座');
+});
+
+test('排座名单：未入座置顶，已入座带座位号并按号排序', () => {
+  const roster = makeRoster(4);
+  const grid = buildGrid(2, 2);
+  const assignment = fillAssignment(grid, ['m3', 'm1']);
+  const { unseated, seated } = seatsMemberRows(roster, grid, assignment);
+  assert.deepEqual(unseated.map((row) => row.member.id), ['m2', 'm4']);
+  assert.deepEqual(seated.map((row) => [row.member.id, row.seatNo]), [['m3', 1], ['m1', 2]]);
+});
+
+test('未入座成员点空座落位只改一格，撤销回到原座位', async () => {
+  const roster = makeRoster(3);
+  const grid = buildGrid(2, 2);
+  const layout = {
+    id: 'layout-test',
+    rosterId: roster.id,
+    name: '测试布局',
+    rows: 2,
+    cols: 2,
+    cells: grid.cells.map((row) => [...row]),
+    createdAt: 0,
+  };
+  const assignment = fillAssignment(grid, ['m1']);
+  const state = {
+    rosters: [roster],
+    settings: { activeRosterId: roster.id },
+    layouts: [layout],
+    assignments: [assignment],
+  };
+  const ui = {
+    seats: {
+      loadedRosterId: roster.id,
+      layoutId: layout.id,
+      loadedLayoutId: layout.id,
+      draft: { name: layout.name, rows: 2, cols: 2, cells: layout.cells.map((row) => [...row]) },
+      lockedFrontIds: [],
+      conflictPairs: [],
+      view: 'front',
+      theme: 'color',
+      orientation: 'portrait',
+      selected: null,
+      drag: null,
+      locatedMemberId: null,
+      selectedUnseatedId: null,
+      membersOpen: null,
+      solveSeed: 0,
+      undo: [],
+      notice: null,
+      failure: null,
+      printError: '',
+      clickGuard: null,
+      summaryOpen: false,
+    },
+  };
+  let commits = 0;
+  const ctx = {
+    store: {
+      getState: () => state,
+      isReadOnly: () => false,
+      commitAndFlush: (mutator) => {
+        commits += 1;
+        mutator(state);
+        return { ok: true };
+      },
+      commit: (mutator) => {
+        commits += 1;
+        mutator(state);
+        return true;
+      },
+    },
+    ui,
+    render: () => {},
+  };
+  const previousDocument = globalThis.document;
+  globalThis.document = { getElementById: () => null, querySelector: () => null };
+  try {
+    // 定位与选中都不写盘，也不启动换座。
+    await handleSeatsAction('locate-member', { id: 'm1' }, ctx);
+    assert.equal(ui.seats.locatedMemberId, 'm1');
+    assert.equal(commits, 0);
+    await handleSeatsAction('select-unseated', { id: 'm2' }, ctx);
+    assert.equal(ui.seats.selectedUnseatedId, 'm2');
+    assert.equal(commits, 0);
+
+    // 点空座：只把 m2 放进 0:1，m1 留在原位，并把旧座位记入撤销栈。
+    await handleSeatsAction('seat-tap', { r: 0, c: 1 }, ctx);
+    const placed = state.assignments[0].seats;
+    assert.equal(placed['0:1'], 'm2');
+    assert.equal(placed['0:0'], 'm1');
+    assert.equal(ui.seats.selectedUnseatedId, null);
+    assert.equal(ui.seats.undo.length, 1);
+    assert.equal(commits, 1);
+
+    await handleSeatsAction('undo-seats', {}, ctx);
+    assert.equal(state.assignments[0].seats['0:1'], null);
+    assert.equal(state.assignments[0].seats['0:0'], 'm1');
+    assert.equal(commits, 2);
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});
+
+test('未入座落位只接受空座位，且不把已入座的人再塞一格', () => {
+  const roster = makeRoster(3);
+  const grid = buildGrid(2, 2);
+  const assignment = fillAssignment(grid, ['m1']);
+  const next = withMemberAtSeat(assignment, 'm2', 0, 1, grid);
+  assert.ok(next);
+  assert.equal(next.seats['0:1'], 'm2');
+  assert.equal(next.seats['0:0'], 'm1');
+  assert.equal(assignment.seats['0:1'], null, '不修改原对象');
+  assert.equal(withMemberAtSeat(assignment, 'm2', 0, 0, grid), null, '已占座位不可落位');
+  assert.equal(withMemberAtSeat(assignment, 'm1', 0, 1, grid), null, '已入座的人不可重复落位');
+  assert.equal(withMemberAtSeat(assignment, 'm2', 0, 2, grid), null, '座位外不可落位');
 });
 
 test('7 拖拽后的尾随 click 只忽略落点座位，其它点击不被吞', () => {

@@ -63,6 +63,16 @@ test('打印预览不再写死 zoom，改由容器宽度控制', () => {
   assert.ok(source.includes('export function fitSeatsPreview'));
 });
 
+test('壳折叠在 960，760 的触控与表格规则仍在后面覆盖', () => {
+  const layout = read('styles/layout.css');
+  const foldAt = layout.indexOf('@media (max-width: 960px)');
+  const mobileAt = layout.indexOf('@media (max-width: 760px)');
+  assert.ok(foldAt >= 0, '存在 960 折叠断点');
+  assert.ok(mobileAt > foldAt, '760 规则排在 960 之后');
+  const mobile = mobileBlocks(layout).join('\n');
+  assert.ok(mobile.includes('font-size: 16px'), '760 输入控件字号规则仍在');
+});
+
 test('窄屏可输入控件字号至少 16px，抽屉不再用 100vw', () => {
   const layout = read('styles/layout.css');
   const mobile = mobileBlocks(layout).join('\n');

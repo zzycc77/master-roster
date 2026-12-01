@@ -31,6 +31,46 @@ const roster = {
   ],
 };
 
+test('改壳：工作台不再有入口按钮，四项导航与空名册保护都在 main.js', () => {
+  const main = read('src/main.js');
+  assert.equal(main.includes('page__entries'), false, '入口按钮已撤掉');
+  assert.equal(main.includes('page__entry-state'), false, '状态小字不再挂在入口下');
+  for (const label of ['名册', '排座与桌签', '收齐核对', '抽人分组']) {
+    assert.ok(main.includes(`label: '${label}'`), label);
+  }
+  assert.ok(main.includes('aria-current="page"'), '当前项有 aria-current');
+  assert.ok(main.includes('class="app-nav"'), '有左侧导航容器');
+  assert.ok(main.includes('data-action="open-drawer"'), '当前名册按钮打开抽屉');
+  assert.equal(main.includes('nameAction'), false, '子页不再用名册名回工作台');
+  assert.ok(main.includes("roster ? seatsEntryState(state, roster) : ''"));
+  assert.ok(main.includes("roster ? checkEntryState(state, roster) : ''"));
+  assert.ok(main.includes('roster ? `${currentPool(state, roster).length} 人可抽` : \'\''));
+});
+
+test('改壳：220px 左栏、960 折叠与 760 规则共存，右栏可收缩', () => {
+  const css = read('styles/layout.css');
+  assert.match(css, /\.app\s*\{[^}]*grid-template-columns:\s*220px minmax\(0, 1fr\)/);
+  assert.match(css, /\.app-body\s*\{[^}]*min-width:\s*0/);
+  assert.match(css, /\.main\s*\{[^}]*width:\s*100%/);
+
+  const foldAt = css.indexOf('@media (max-width: 960px)');
+  assert.ok(foldAt >= 0, '存在 960 折叠断点');
+  const fold = css.slice(foldAt, css.indexOf('@media (max-width: 760px)', foldAt));
+  assert.match(fold, /grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(fold, /\.app-nav__items\s*\{[^}]*flex-direction:\s*row/);
+  assert.match(fold, /\.app-nav__items\s*\{[^}]*overflow-x:\s*auto/);
+  assert.match(fold, /\.app-nav__state\s*\{[^}]*display:\s*none/);
+
+  assert.ok(css.includes('@media (max-width: 760px)'), '原有 760 移动端规则保留');
+});
+
+test('README 写 localStorage 与配额，不再写 IndexedDB', () => {
+  const readme = read('README.md');
+  assert.ok(readme.includes('localStorage'));
+  assert.ok(readme.includes('5MB'));
+  assert.equal(readme.includes('IndexedDB'), false);
+});
+
 test('工作台表：姓名编号性别标签操作、未填性别计数与符号一致', () => {
   const html = renderMemberTable(roster, false);
   for (const header of ['姓名', '编号', '性别', '标签', '操作']) {

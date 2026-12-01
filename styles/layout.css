@@ -1,50 +1,122 @@
+/* 壳：左侧固定导航，右侧状态条与页面内容 */
 .app {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
   min-height: 100vh;
   padding-bottom: calc(48px + env(safe-area-inset-bottom, 0px));
 }
 
-/* 顶栏 */
-.topbar {
+.app-nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  max-width: 1180px;
-  margin: 0 auto;
-  padding: calc(18px + env(safe-area-inset-top, 0px)) 24px 8px;
+  flex-direction: column;
+  gap: 18px;
+  height: 100vh;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 16px 20px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.app-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-nav__items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.app-nav__item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-nav__item:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.app-nav__item.is-active {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgba(31, 30, 27, 0.06);
+}
+
+.app-nav__state {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
 }
 
 .roster-switch {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 2px 8px;
+  width: 100%;
   min-width: 0;
   min-height: 44px;
-  padding: 4px 4px 4px 0;
-  border: none;
-  background: transparent;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
   cursor: pointer;
   text-align: left;
 }
 
 .roster-switch__label {
+  flex: 1 0 100%;
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
 }
 
 .roster-switch__name {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--ink);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .roster-switch__meta {
+  flex: none;
   color: var(--ink-3);
   font-size: 12px;
+}
+
+.roster-switch__switch {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent-strong);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .roster-switch:hover .roster-switch__name {
@@ -53,6 +125,7 @@
 
 /* 内容 */
 .main {
+  width: 100%;
   max-width: 1180px;
   margin: 0 auto;
   padding: 28px 24px 40px;
@@ -90,31 +163,11 @@
   gap: 10px;
 }
 
-/* 工作台头部只剩按钮：入口一组在左，名册操作一组在右 */
+/* 工作台头部只剩名册操作，按钮靠右 */
 .page__head--actions {
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px 24px;
-}
-
-/* 三个去向按钮各带一行现成状态 */
-.page__entries {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 18px;
-}
-
-.page__entry {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-
-.page__entry-state {
-  padding-left: 2px;
-  color: var(--ink-3);
-  font-size: 12px;
 }
 
 .note-card {
@@ -408,6 +461,54 @@
 .roster-item__tools {
   display: flex;
   gap: 2px;
+}
+
+/* 平板竖屏与半屏窗口：壳折叠成上下两栏，避免 220px 左栏挤压宽页面 */
+@media (max-width: 960px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-nav {
+    position: static;
+    height: auto;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 8px;
+    overflow: visible;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    gap: 10px;
+  }
+
+  .app-nav__items {
+    flex-direction: row;
+    gap: 4px;
+    max-width: 100%;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .app-nav__item {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 38px;
+    padding: 6px 10px;
+    flex-direction: row;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  .app-nav__state {
+    display: none;
+  }
+
+  .seats-result__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seats-members {
+    max-height: 260px;
+  }
 }
 
 @media (max-width: 760px) {
@@ -1363,6 +1464,114 @@
   align-items: center;
 }
 
+/* 成员名单栏：未入座置顶，已入座按座位号排 */
+.seats-result__body {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.seats-result__map {
+  min-width: 0;
+}
+
+.seats-members {
+  min-width: 0;
+  max-height: 520px;
+  padding: 12px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.seats-members__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.seats-members__head h3 {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.seats-members__group + .seats-members__group {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.seats-members__group h4 {
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.seats-members__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seats-members__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.seats-members__name:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.seats-members__name.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.seats-members__name.is-located {
+  border-color: var(--accent);
+  background: var(--surface);
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
+.seats-members__check {
+  color: var(--accent-strong);
+}
+
+.seats-members__seat-no {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.seats-members__empty {
+  margin-top: 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
 /* 讲台与座位网格共用横向滚动容器，列多时一起滑 */
 .seats-scroll {
   overflow-x: auto;
@@ -1431,6 +1640,12 @@
 .seat.is-selected {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+.seat.is-located {
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
+  background: var(--accent-soft);
 }
 
 .seat.is-drop-target {
